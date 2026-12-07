@@ -15,7 +15,7 @@ window.FIREBASE_CONFIG = {
 
 // 2) Email Gmail owner (boleh lebih dari satu). Email ini yang bisa melihat rekap & gaji.
 //    Email yang sama harus ditulis juga di file firestore.rules.
-window.OWNER_EMAILS = ["GANTI@gmail.com"];
+window.OWNER_EMAILS = ["superteambrastelur@gmail.com"];
 
 // 3) Nama toko
 window.NAMA_TOKO = "BRAS TELUR";

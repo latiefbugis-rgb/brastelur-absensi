@@ -2,11 +2,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // GANTI email di bawah dengan email Gmail owner (sama dengan di config.js)
+    // Email Gmail owner (harus sama dengan di config.js)
     function isOwner() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['ganti@gmail.com'];
+        && request.auth.token.email.lower() in ['superteambrastelur@gmail.com'];
     }
     function isMe(uid) {
       return request.auth != null && request.auth.uid == uid;
