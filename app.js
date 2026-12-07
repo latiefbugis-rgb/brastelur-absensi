@@ -1,0 +1,225 @@
+/* BRAS TELUR - Absensi Karyawan
+   Data disimpan di Firebase (Firestore), login dengan akun Google. */
+
+var $ = function (i) { return document.getElementById(i); };
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function p2(n) { return String(n).padStart(2, '0'); }
+function hms(s) { s = Math.max(0, Math.floor(s)); return p2(Math.floor(s / 3600)) + ':' + p2(Math.floor(s % 3600 / 60)) + ':' + p2(s % 60); }
+function dk(ts) { var d = new Date(ts); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+function mk(ts) { return dk(ts).slice(0, 7); }
+function tm(ts) { var d = new Date(ts); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); }
+function rp(n) { return 'Rp' + Math.round(n).toLocaleString('id-ID'); }
+function img(u) { return typeof u === 'string' && u.indexOf('data:image/jpeg;base64,') === 0 ? u : ''; }
+function monthRange(m) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1; return [new Date(y, mo, 1).getTime(), new Date(y, mo + 1, 1).getTime()]; }
+var tmr; function msg(x) { var t = $('tt'); t.textContent = x; t.style.display = 'inline-block'; clearTimeout(tmr); tmr = setTimeout(function () { t.style.display = 'none'; }, 3500); }
+function say(h) { $('app').innerHTML = '<div class="c">' + h + '</div>'; }
+function errText(e) {
+  var c = e && e.code || 'error';
+  if (c === 'permission-denied') return 'Ditolak. Periksa jam di HP Anda (harus otomatis) lalu coba lagi.';
+  if (c === 'unavailable') return 'Tidak ada internet.';
+  return c;
+}
+
+var toko = window.NAMA_TOKO || 'BRAS TELUR';
+$('ttl').textContent = '🟢 ' + toko;
+document.title = toko + ' - Absensi Karyawan';
+
+var auth = null, db = null, user = null, uid = null, isAdmin = false;
+var me = null, myItems = [], mon = mk(Date.now());
+var staff = [], rates = {}, items = {}, subs = {}, selEmp = null;
+var stream = null, pend = null, unsubs = [], busy = false;
+
+function secs(list, fn) { var t = 0, n = Date.now(); list.forEach(function (s) { if (fn(s.in)) t += ((s.out || n) - s.in) / 1000; }); return t; }
+function sess(s, delBtn) {
+  var a = img(s.pin), b = img(s.pout);
+  return '<div class="s">' + (a ? '<img alt="Foto masuk" src="' + a + '">' : '') + (b ? '<img alt="Foto keluar" src="' + b + '">' : '') +
+    '<div><div>' + dk(s.in).slice(8) + '/' + dk(s.in).slice(5, 7) + ' ' + tm(s.in) + ' → ' + (s.out ? tm(s.out) : '…') + '</div><div class="mu">' + hms(((s.out || Date.now()) - s.in) / 1000) + '</div>' +
+    '<div class="bd' + (s.gin ? '' : ' w') + '">Masuk: ' + (s.gin ? 'seragam hijau ✓' : '⚠ hijau tidak jelas') + '</div>' +
+    (s.out ? '<div class="bd' + (s.gout ? '' : ' w') + '">Keluar: ' + (s.gout ? 'seragam hijau ✓' : '⚠ hijau tidak jelas') + '</div>' : '') + '</div>' +
+    (delBtn ? '<button class="o sm" data-del="' + esc(s._id) + '">Hapus</button>' : '') + '</div>';
+}
+
+/* ---------- kamera ---------- */
+function greenOK(c) {
+  var x = c.getContext('2d'), w = c.width, h = c.height, im = x.getImageData(w * .25, h * .55, w * .5, h * .4).data, g = 0, n = 0;
+  for (var i = 0; i < im.length; i += 16) { n++; var r = im[i], gg = im[i + 1], b = im[i + 2]; if (gg > 60 && gg > r * 1.15 && gg > b * 1.15) g++; }
+  return g / n > 0.15;
+}
+function fromImg(el) {
+  var c = document.createElement('canvas'), W = 240, H = 320; c.width = W; c.height = H;
+  var x = c.getContext('2d'), sw = el.videoWidth || el.naturalWidth, sh = el.videoHeight || el.naturalHeight, sr = W / H, ir = sw / sh, cw = sw, ch = sh, cx = 0, cy = 0;
+  if (ir > sr) { cw = sh * sr; cx = (sw - cw) / 2; } else { ch = sw / sr; cy = (sh - ch) / 2; }
+  x.drawImage(el, cx, cy, cw, ch, 0, 0, W, H);
+  return { img: c.toDataURL('image/jpeg', .55), green: greenOK(c) };
+}
+function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } $('m').style.display = 'none'; $('snap').textContent = 'Ambil foto'; delete $('snap').dataset.fb; }
+function fallback() { $('v').style.display = 'none'; $('snap').textContent = 'Buka kamera'; $('snap').dataset.fb = '1'; }
+function shoot(k) {
+  pend = k; $('m').style.display = 'flex'; $('v').style.display = 'block';
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false }).then(function (s) { stream = s; $('v').srcObject = s; $('v').play(); }).catch(fallback);
+  else fallback();
+}
+function myCol() { return db.collection('sessions/' + uid + '/items'); }
+function openItem() { return myItems.find(function (s) { return s.out == null; }); }
+function done(r) {
+  stopCam(); if (busy) return; busy = true;
+  var now = Date.now(), kind = pend, p;
+  if (kind === 'in') p = myCol().doc('s' + now).set({ in: now, out: null, pin: r.img, gin: r.green });
+  else { var o = openItem(); if (!o) { busy = false; return; } p = myCol().doc(o._id).update({ out: now, pout: r.img, gout: r.green }); }
+  msg('Menyimpan…');
+  p.then(function () { msg(kind === 'in' ? 'Absen masuk tersimpan ✓' : 'Absen keluar tersimpan ✓'); })
+    .catch(function (e) { msg('Gagal menyimpan: ' + errText(e)); })
+    .then(function () { busy = false; });
+}
+$('snap').onclick = function () { if (this.dataset.fb) { $('f').click(); return; } var v = $('v'); if (v.videoWidth) done(fromImg(v)); };
+$('f').onchange = function () { var f = this.files[0]; if (!f) return; var im = new Image(); im.onload = function () { done(fromImg(im)); }; im.src = URL.createObjectURL(f); this.value = ''; };
+$('cancel').onclick = stopCam;
+
+/* ---------- login ---------- */
+function renderLogin() {
+  $('sub').textContent = 'Absensi Karyawan';
+  $('logout').style.display = 'none';
+  say('<b>Masuk</b><div class="mu">Gunakan akun Google (Gmail) Anda.</div><button id="gl" style="width:100%;margin-top:10px">Masuk dengan Google</button>');
+  $('gl').onclick = function () {
+    var p = new firebase.auth.GoogleAuthProvider();
+    p.setCustomParameters({ prompt: 'select_account' });
+    auth.signInWithPopup(p).catch(function (e) {
+      var c = e && e.code;
+      if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment' || c === 'auth/web-storage-unsupported') auth.signInWithRedirect(p);
+      else if (c !== 'auth/popup-closed-by-user' && c !== 'auth/cancelled-popup-request') msg('Gagal masuk: ' + c);
+    });
+  };
+}
+$('logout').onclick = function () { auth.signOut(); };
+
+/* ---------- tampilan karyawan ---------- */
+function renderEmp() {
+  if (!me) {
+    say('<b>Selamat datang</b><div class="mu">Isi nama Anda sekali saja. Nama ini yang dilihat owner.</div><input id="nm" maxlength="40" placeholder="Nama lengkap" style="margin-top:8px" value="' + esc(user.displayName || '') + '"><button id="sv" style="width:100%;margin-top:8px">Simpan</button>');
+    $('sv').onclick = function () {
+      var n = $('nm').value.trim(); if (!n) { msg('Isi nama dulu.'); return; }
+      db.doc('staff/' + uid).set({ name: n, email: user.email || '' }).catch(function (e) { msg('Gagal: ' + errText(e)); });
+    };
+    return;
+  }
+  var o = openItem(), td = dk(Date.now());
+  var h = '<div class="c"><b>' + esc(me.name) + '</b><div class="mu" id="st">' + (o ? 'Sedang bekerja sejak ' + tm(o.in) : 'Belum masuk') + '</div>' +
+    '<div class="r" style="margin-top:8px"><button id="bin"' + (o ? ' disabled' : '') + '>Masuk</button><button id="bout" class="d"' + (o ? '' : ' disabled') + '>Keluar</button></div></div>' +
+    '<div class="c"><div class="mu">Hari ini</div><div class="big" id="dt">00:00:00</div>' +
+    '<div class="mu" style="margin-top:8px">Total bulan <span id="ml"></span></div><div class="big" id="mt">00:00:00</div></div>' +
+    '<div class="c"><b>Sesi hari ini</b>';
+  var L = myItems.filter(function (s) { return dk(s.in) === td; }).sort(function (a, b) { return b.in - a.in; });
+  h += L.length ? L.map(function (s) { return sess(s, false); }).join('') : '<div class="mu" style="padding:8px 0">Belum ada sesi hari ini.</div>';
+  h += '</div><div class="mu">Pakai kaos hijau dan selfie dengan latar toko ' + esc(toko) + '.</div>';
+  $('app').innerHTML = h;
+  $('bin').onclick = function () { if (!openItem()) shoot('in'); };
+  $('bout').onclick = function () { if (openItem()) shoot('out'); };
+  tickEmp();
+}
+function tickEmp() {
+  if (!$('dt')) return; var n = Date.now(), td = dk(n), cm = mk(n);
+  $('dt').textContent = hms(secs(myItems, function (t) { return dk(t) === td; }));
+  $('mt').textContent = hms(secs(myItems, function (t) { return mk(t) === cm; }));
+  $('ml').textContent = new Date(n).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+}
+
+/* ---------- tampilan owner ---------- */
+function subItems(id) {
+  if (subs[id]) return;
+  var r = monthRange(mon);
+  subs[id] = db.collection('sessions/' + id + '/items').where('in', '>=', r[0]).where('in', '<', r[1]).onSnapshot(function (snap) {
+    items[id] = snap.docs.map(function (d) { var x = Object.assign({}, d.data()); x._id = d.id; return x; });
+    renderOwner();
+  }, function () { });
+}
+function resubAll() {
+  Object.keys(subs).forEach(function (k) { subs[k](); }); subs = {}; items = {};
+  staff.forEach(function (e) { subItems(e.id); });
+}
+function renderOwner() {
+  var ae = document.activeElement; if (ae && ae.getAttribute && ae.getAttribute('data-r')) return;
+  var g = 0, rows = '';
+  staff.forEach(function (e) {
+    var L = items[e.id] || [], s = secs(L, function (t) { return mk(t) === mon; }), r = +((rates[e.id] || {}).rate) || 0, p = s / 3600 * r; g += p;
+    var onl = L.some(function (x) { return x.out == null; });
+    rows += '<div class="e"><div class="r"><div><b>' + esc(e.name) + '</b> ' + (onl ? '<span class="tag">sedang kerja</span>' : '') + '<div class="mu">Jam kerja: ' + hms(s) + '</div></div>' +
+      '<div><label style="margin-top:0">Gaji per jam (Rp)</label><input type="number" min="0" inputmode="numeric" data-r="' + esc(e.id) + '" value="' + (r || '') + '"></div></div>' +
+      '<div class="mu">Gaji bulan ini: <b>' + rp(p) + '</b></div></div>';
+  });
+  if (!selEmp && staff.length) selEmp = staff[0].id;
+  var L2 = (items[selEmp] || []).filter(function (s) { return mk(s.in) === mon; }).sort(function (a, b) { return b.in - a.in; });
+  var h = '<div class="c"><div class="r"><div><label>Bulan</label><input id="mon" type="month" value="' + esc(mon) + '"></div></div>' +
+    (rows || '<div class="mu" style="padding:8px 0">Belum ada karyawan yang mendaftar. Kirim alamat aplikasi ini ke karyawan, lalu minta mereka masuk dengan Google dan mengisi nama.</div>') +
+    '<div class="e"><span class="mu">Total gaji semua karyawan</span><div class="big">' + rp(g) + '</div></div></div>' +
+    '<div class="c"><b>Riwayat sesi</b><select id="ds" style="margin-top:6px">' + staff.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === selEmp ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select>' +
+    (L2.length ? L2.map(function (s) { return sess(s, true); }).join('') : '<div class="mu" style="padding:8px 0">Tidak ada sesi di bulan ini.</div>') + '</div>';
+  $('app').innerHTML = h;
+  $('mon').onchange = function () { mon = this.value || mk(Date.now()); resubAll(); renderOwner(); };
+  var ds = $('ds'); if (ds) ds.onchange = function () { selEmp = this.value; renderOwner(); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-r]'), function (inp) {
+    inp.onchange = function () {
+      var id = this.getAttribute('data-r'), v = Math.max(0, +this.value || 0);
+      db.doc('rates/' + id).set({ rate: v }).catch(function (e) { msg('Gagal: ' + errText(e)); });
+    };
+    inp.onblur = function () { renderOwner(); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) {
+    b.onclick = function () {
+      var id = this.getAttribute('data-del');
+      if (this.dataset.ok) db.doc('sessions/' + selEmp + '/items/' + id).delete().catch(function (e) { msg('Gagal: ' + errText(e)); });
+      else { this.dataset.ok = '1'; this.textContent = 'Yakin?'; }
+    };
+  });
+}
+
+/* ---------- mulai ---------- */
+setInterval(function () {
+  if (!uid) return;
+  if (isAdmin) { var ae = document.activeElement; if (!(ae && ae.getAttribute && ae.getAttribute('data-r'))) renderOwner(); }
+  else if (me) tickEmp();
+}, 1000);
+
+function stopAll() {
+  unsubs.forEach(function (f) { try { f(); } catch (e) { } }); unsubs = [];
+  Object.keys(subs).forEach(function (k) { subs[k](); }); subs = {};
+  user = uid = me = null; isAdmin = false; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
+}
+
+function start(u) {
+  user = u; uid = u.uid;
+  var em = (u.email || '').toLowerCase();
+  isAdmin = (window.OWNER_EMAILS || []).some(function (x) { return String(x).toLowerCase() === em; });
+  $('logout').style.display = '';
+  if (isAdmin) {
+    $('sub').textContent = 'Owner · rekap dan gaji';
+    unsubs.push(db.collection('staff').onSnapshot(function (snap) {
+      staff = snap.docs.map(function (d) { return { id: d.id, name: (d.data() || {}).name || '(tanpa nama)' }; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      staff.forEach(function (e) { subItems(e.id); }); renderOwner();
+    }, function (e) { say('Tidak bisa membaca data: ' + esc(errText(e)) + '<div class="mu">Pastikan email owner sudah ditulis di Firestore Rules.</div>'); }));
+    unsubs.push(db.collection('rates').onSnapshot(function (snap) {
+      rates = {}; snap.docs.forEach(function (d) { rates[d.id] = d.data(); }); renderOwner();
+    }, function () { }));
+    return;
+  }
+  $('sub').textContent = 'Absensi Karyawan';
+  say('<span class="mu">Memuat…</span>');
+  unsubs.push(db.doc('staff/' + uid).onSnapshot(function (s) { me = s.exists ? s.data() : null; renderEmp(); },
+    function (e) { say('Tidak bisa membaca data: ' + esc(errText(e))); }));
+  // ambil sesi sejak awal bulan lalu (cukup untuk hari ini & total bulan ini)
+  var d = new Date(); var from = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime();
+  unsubs.push(myCol().where('in', '>=', from).onSnapshot(function (snap) {
+    myItems = snap.docs.map(function (d) { var x = Object.assign({}, d.data()); x._id = d.id; return x; }); if (me) renderEmp();
+  }, function () { }));
+}
+
+(function init() {
+  var cfg = window.FIREBASE_CONFIG || {};
+  if (!window.firebase) { say('<b>Tidak ada internet</b><div class="mu">Sambungkan internet lalu muat ulang.</div>'); return; }
+  if (!cfg.apiKey || cfg.apiKey === 'GANTI') { say('<b>Belum diatur</b><div class="mu">Isi pengaturan Firebase di file config.js.</div>'); return; }
+  firebase.initializeApp(cfg);
+  auth = firebase.auth(); db = firebase.firestore();
+  auth.getRedirectResult().catch(function (e) { msg('Gagal masuk: ' + (e && e.code)); });
+  auth.onAuthStateChanged(function (u) { stopAll(); if (u) start(u); else renderLogin(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+})();

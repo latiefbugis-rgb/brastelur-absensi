@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BRAS TELUR - Absensi Karyawan</title>
+<meta name="theme-color" content="#1f8a4c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f7f4;--card:#fff;--tx:#17211a;--mu:#5b6b60;--g:#1f8a4c;--gt:#fff;--bd:#dfe6e0;--rd:#c0392b;--wn:#b9770e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#121a15;--card:#1b261f;--tx:#e8efe9;--mu:#9bb0a1;--g:#3fb56f;--gt:#0b150f;--bd:#2c3a31;--rd:#ff7a6b;--wn:#f0b45a;color-scheme:dark}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+main{max-width:520px;margin:0 auto;padding:14px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+h1{font-size:22px;margin:4px 0 0;letter-spacing:.5px}
+.sub{color:var(--mu);font-size:13px;margin-bottom:12px}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--mu);margin:6px 0 3px}
+input,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:15px}
+.r{display:flex;gap:8px}.r>*{flex:1}
+button{padding:12px;border:0;border-radius:10px;background:var(--g);color:var(--gt);font-size:15px;font-weight:600;cursor:pointer}
+button.o{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.d{background:var(--rd);color:#fff}
+button.sm{padding:6px 10px;font-size:12px}
+button:disabled{opacity:.4}
+.big{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.mu{color:var(--mu);font-size:13px}
+.s{display:flex;gap:10px;align-items:center;border-top:1px solid var(--bd);padding:8px 0}
+.s img{width:54px;height:72px;object-fit:cover;border-radius:8px;background:var(--bd)}
+.s>div{flex:1;min-width:0}
+.e{border-top:1px solid var(--bd);padding:10px 0}
+.bd{font-size:11px;color:var(--g)}.bd.w{color:var(--wn)}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--bd);color:var(--mu)}
+#m{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;z-index:9}
+#m video{width:100%;max-width:380px;border-radius:14px;transform:scaleX(-1);background:#000}
+#toast{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom,0px));text-align:center;pointer-events:none;z-index:10}
+#toast span{display:none;background:var(--tx);color:var(--bg);padding:8px 14px;border-radius:20px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1 id="ttl">🟢 BRAS TELUR</h1><div class="sub" id="sub">Absensi Karyawan</div></div>
+  <button id="logout" class="o sm" style="display:none;margin-top:6px">Keluar akun</button>
+</header>
+<div id="app"><div class="c mu">Memuat…</div></div>
+</main>
+
+<div id="m">
+<video id="v" playsinline muted></video>
+<input id="f" type="file" accept="image/*" capture="user" style="display:none">
+<div class="r" style="max-width:380px;width:100%"><button id="snap">Ambil foto</button><button id="cancel" class="o" style="color:#fff">Batal</button></div>
+</div>
+<div id="toast"><span id="tt"></span></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
