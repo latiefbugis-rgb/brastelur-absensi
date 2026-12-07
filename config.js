@@ -5,10 +5,12 @@
 
 // 1) Salin dari Firebase Console > Project settings > Your apps > firebaseConfig
 window.FIREBASE_CONFIG = {
-  apiKey: "GANTI",
-  authDomain: "GANTI",
-  projectId: "GANTI",
-  appId: "GANTI"
+  apiKey: "AIzaSyCsinp_VYIjgu90FF4S0BBVq04rccxp-8o",
+  authDomain: "absensi-pegawai-fa696.firebaseapp.com",
+  projectId: "absensi-pegawai-fa696",
+  storageBucket: "absensi-pegawai-fa696.firebasestorage.app",
+  messagingSenderId: "333385781476",
+  appId: "1:333385781476:web:5aff8fabfa7d88308d9cf1"
 };
 
 // 2) Email Gmail owner (boleh lebih dari satu). Email ini yang bisa melihat rekap & gaji.
