@@ -152,7 +152,7 @@ function renderOwner() {
   var h = '<div class="c"><div class="r"><div><label>Bulan</label><input id="mon" type="month" value="' + esc(mon) + '"></div></div>' +
     (rows || '<div class="mu" style="padding:8px 0">Belum ada karyawan yang mendaftar. Kirim alamat aplikasi ini ke karyawan, lalu minta mereka masuk dengan Google dan mengisi nama.</div>') +
     '<div class="e"><span class="mu">Total gaji semua karyawan</span><div class="big">' + rp(g) + '</div></div></div>' +
-    '<div class="c"><b>Riwayat sesi</b><select id="ds" style="margin-top:6px">' + staff.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === selEmp ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select>' +
+    '<div class="c"><b>Riwayat sesi</b>' + (staff.length ? '<select id="ds" style="margin-top:6px">' + staff.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === selEmp ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select>' : '') +
     (L2.length ? L2.map(function (s) { return sess(s, true); }).join('') : '<div class="mu" style="padding:8px 0">Tidak ada sesi di bulan ini.</div>') + '</div>';
   $('app').innerHTML = h;
   $('mon').onchange = function () { mon = this.value || mk(Date.now()); resubAll(); renderOwner(); };
