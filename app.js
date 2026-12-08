@@ -77,18 +77,74 @@ $('f').onchange = function () { var f = this.files[0]; if (!f) return; var im = 
 $('cancel').onclick = stopCam;
 
 /* ---------- login ---------- */
+function authErr(e) {
+  var c = e && e.code || '';
+  var M = {
+    'auth/invalid-email': 'Format email salah.',
+    'auth/missing-password': 'Isi password.',
+    'auth/weak-password': 'Password minimal 6 karakter.',
+    'auth/email-already-in-use': 'Email ini sudah terdaftar. Ketuk "Masuk", atau "Lupa password" kalau lupa.',
+    'auth/invalid-credential': 'Email atau password salah.',
+    'auth/invalid-login-credentials': 'Email atau password salah.',
+    'auth/wrong-password': 'Email atau password salah.',
+    'auth/user-not-found': 'Email belum terdaftar. Ketuk "Daftar akun baru".',
+    'auth/too-many-requests': 'Terlalu banyak percobaan. Tunggu beberapa menit.',
+    'auth/network-request-failed': 'Tidak ada internet.',
+    'auth/operation-not-allowed': 'Cara login ini belum diaktifkan di Firebase.',
+    'auth/popup-blocked': 'Jendela login Google diblokir. Pakai email & password saja.',
+    'auth/operation-not-supported-in-this-environment': 'Login Google tidak bisa di sini. Pakai email & password saja.'
+  };
+  return M[c] || ('Gagal: ' + c);
+}
 function renderLogin() {
   $('sub').textContent = 'Absensi Karyawan';
   $('logout').style.display = 'none';
-  say('<b>Masuk</b><div class="mu">Gunakan akun Google (Gmail) Anda.</div><button id="gl" style="width:100%;margin-top:10px">Masuk dengan Google</button>');
+  say('<b>Masuk</b><div class="mu">Pakai email dan password. Karyawan baru: isi email & buat password, lalu ketuk <b>Daftar akun baru</b>.</div>' +
+    '<label>Email</label><input id="em" type="email" autocomplete="username" inputmode="email" autocapitalize="off" placeholder="nama@gmail.com">' +
+    '<label>Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="minimal 6 karakter">' +
+    '<button id="lg" style="width:100%;margin-top:10px">Masuk</button>' +
+    '<div class="r" style="margin-top:8px"><button id="rg" class="o">Daftar akun baru</button><button id="fp" class="o">Lupa password</button></div>' +
+    '<div class="mu" style="text-align:center;margin:14px 0 6px">atau</div>' +
+    '<button id="gl" class="o" style="width:100%">Masuk dengan Google</button>');
+  function cred() { return [$('em').value.trim(), $('pw').value]; }
+  function busyBtn(b, on) { $('lg').disabled = $('rg').disabled = $('fp').disabled = on; }
+  $('lg').onclick = function () {
+    var c = cred(); if (!c[0]) { msg('Isi email.'); return; }
+    busyBtn(this, true);
+    auth.signInWithEmailAndPassword(c[0], c[1]).catch(function (e) { msg(authErr(e)); busyBtn(null, false); });
+  };
+  $('rg').onclick = function () {
+    var c = cred(); if (!c[0]) { msg('Isi email.'); return; }
+    busyBtn(this, true);
+    auth.createUserWithEmailAndPassword(c[0], c[1]).catch(function (e) { msg(authErr(e)); busyBtn(null, false); });
+  };
+  $('fp').onclick = function () {
+    var c = cred(); if (!c[0]) { msg('Isi email dulu, lalu ketuk Lupa password.'); return; }
+    auth.sendPasswordResetEmail(c[0]).then(function () { msg('Link ganti password dikirim ke ' + c[0] + '. Cek email (juga folder Spam).'); })
+      .catch(function (e) { msg(authErr(e)); });
+  };
   $('gl').onclick = function () {
     var p = new firebase.auth.GoogleAuthProvider();
     p.setCustomParameters({ prompt: 'select_account' });
+    // sengaja tanpa signInWithRedirect: di iPhone cara itu gagal ("missing initial state")
     auth.signInWithPopup(p).catch(function (e) {
       var c = e && e.code;
-      if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment' || c === 'auth/web-storage-unsupported') auth.signInWithRedirect(p);
-      else if (c !== 'auth/popup-closed-by-user' && c !== 'auth/cancelled-popup-request') msg('Gagal masuk: ' + c);
+      if (c !== 'auth/popup-closed-by-user' && c !== 'auth/cancelled-popup-request') msg(authErr(e));
     });
+  };
+}
+/* Owner yang masuk dengan email+password wajib verifikasi email sekali */
+function renderVerify(u) {
+  $('sub').textContent = 'Verifikasi email owner';
+  $('logout').style.display = '';
+  say('<b>Verifikasi email</b><div class="mu">Demi keamanan, email owner <b>' + esc(u.email) + '</b> harus diverifikasi sekali. Ketuk tombol di bawah, buka email dari Firebase (cek juga folder Spam), ketuk link-nya, lalu kembali ke sini.</div>' +
+    '<button id="vs" style="width:100%;margin-top:10px">Kirim email verifikasi</button>' +
+    '<button id="vd" class="o" style="width:100%;margin-top:8px">Saya sudah verifikasi</button>');
+  $('vs').onclick = function () { u.sendEmailVerification().then(function () { msg('Email verifikasi terkirim.'); }).catch(function (e) { msg(authErr(e)); }); };
+  $('vd').onclick = function () {
+    u.reload().then(function () { return u.getIdToken(true); }).then(function () {
+      if (auth.currentUser.emailVerified) { stopAll(); start(auth.currentUser); } else msg('Belum terverifikasi. Ketuk link di email dulu.');
+    }).catch(function (e) { msg(authErr(e)); });
   };
 }
 $('logout').onclick = function () { auth.signOut(); };
@@ -139,7 +195,7 @@ function resubAll() {
 }
 /* kasbon disimpan di dokumen rates/{uid} (hanya owner yang bisa baca/tulis):
    { rate: 15000, kasbon: { k123: { amt: 50000, date: <ms>, note: "..." } } } */
-var delOk = null, kbOk = null;
+var delOk = null, kbOk = null, ownerOn = false;
 var kb = { emp: null, date: '', amt: '', note: '' };
 function kasbonOf(id, m) {
   var K = ((rates[id] || {}).kasbon) || {};
@@ -239,22 +295,24 @@ function renderOwner(force) {
 /* ---------- mulai ---------- */
 setInterval(function () {
   if (!uid) return;
-  if (isAdmin) renderOwner();
+  if (isAdmin && ownerOn) renderOwner();
   else if (me) tickEmp();
 }, 1000);
 
 function stopAll() {
   unsubs.forEach(function (f) { try { f(); } catch (e) { } }); unsubs = [];
   Object.keys(subs).forEach(function (k) { subs[k](); }); subs = {};
-  user = uid = me = null; isAdmin = false; kb = { emp: null, date: '', amt: '', note: '' }; delOk = kbOk = null; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
+  user = uid = me = null; isAdmin = false; ownerOn = false; kb = { emp: null, date: '', amt: '', note: '' }; delOk = kbOk = null; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
 }
 
 function start(u) {
   user = u; uid = u.uid;
   var em = (u.email || '').toLowerCase();
   isAdmin = (window.OWNER_EMAILS || []).some(function (x) { return String(x).toLowerCase() === em; });
+  if (isAdmin && !u.emailVerified) { renderVerify(u); return; }
   $('logout').style.display = '';
   if (isAdmin) {
+    ownerOn = true;
     $('sub').textContent = 'Owner · rekap dan gaji';
     unsubs.push(db.collection('staff').onSnapshot(function (snap) {
       staff = snap.docs.map(function (d) { return { id: d.id, name: (d.data() || {}).name || '(tanpa nama)' }; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
@@ -282,7 +340,7 @@ function start(u) {
   if (!cfg.apiKey || cfg.apiKey === 'GANTI') { say('<b>Belum diatur</b><div class="mu">Isi pengaturan Firebase di file config.js.</div>'); return; }
   firebase.initializeApp(cfg);
   auth = firebase.auth(); db = firebase.firestore();
-  auth.getRedirectResult().catch(function (e) { msg('Gagal masuk: ' + (e && e.code)); });
+  auth.getRedirectResult().catch(function () { });
   auth.onAuthStateChanged(function (u) { stopAll(); if (u) start(u); else renderLogin(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();

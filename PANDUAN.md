@@ -21,7 +21,7 @@ Aplikasi absensi untuk HP: karyawan absen masuk/keluar dengan selfie, lalu owner
 ### A. Firebase (tempat data)
 1. Buka https://console.firebase.google.com, lalu masuk dengan Gmail owner.
 2. **Create a project** dengan nama `brastelur-absensi`. Google Analytics boleh dimatikan.
-3. Pilih menu **Build → Authentication → Get started → Google → Enable**, lalu **Save**.
+3. Pilih menu **Build → Authentication → Get started**, lalu aktifkan **Email/Password** dan **Google** (masing-masing **Enable → Save**).
 4. Pilih menu **Build → Firestore Database → Create database**. Pilih lokasi `asia-southeast2 (Jakarta)` dan **production mode**.
 5. Buka tab **Rules**, hapus semua isinya, lalu tempel isi file `firestore.rules`. Ganti `ganti@gmail.com` dengan Gmail owner, lalu klik **Publish**.
 6. Buka ⚙️ **Project settings**, gulir ke **Your apps**, lalu klik ikon **`</>`** (Web). Beri nama, lalu **Register app**. Salin isi `firebaseConfig` ke `config.js`.
@@ -41,7 +41,10 @@ Aplikasi absensi untuk HP: karyawan absen masuk/keluar dengan selfie, lalu owner
 - **Owner:** masuk dengan Gmail owner. Layar owner menampilkan rekap jam kerja, gaji per jam, dan riwayat sesi.
 - **Kasbon:** di kotak **Catat kasbon**, pilih karyawan, isi tanggal, jumlah, dan keterangan, lalu ketuk **Simpan kasbon**. Kasbon dihitung per bulan sesuai tanggalnya. **Sisa gaji** = gaji kotor − kasbon bulan itu. Kasbon yang salah bisa dihapus.
 - Kasbon hanya bisa dilihat owner.
-- **Karyawan:** masuk dengan Gmail masing-masing, isi nama sekali, lalu tekan **Masuk/Keluar** dan ambil selfie.
+- **Karyawan:** isi email dan buat password, lalu ketuk **Daftar akun baru** (sekali saja). Setelah itu cukup ketuk **Masuk**. Isi nama sekali, lalu tekan **Masuk/Keluar** dan ambil selfie.
+- **Lupa password:** isi email lalu ketuk **Lupa password**. Link ganti password dikirim ke email.
+- **Owner** yang masuk dengan email & password harus memverifikasi emailnya sekali.
+- Tombol **Masuk dengan Google** tetap ada, tapi di iPhone sering gagal. Gunakan email & password.
 - Jam di HP karyawan harus **otomatis** (tidak diubah manual). Kalau selisihnya lebih dari 5 menit, absen ditolak.
 
 ## Keamanan
