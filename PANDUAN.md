@@ -55,3 +55,7 @@ Aplikasi absensi untuk HP: karyawan absen masuk/keluar dengan selfie, lalu owner
 - Karyawan tidak bisa mengubah jam masuk, menghapus sesi, atau melihat dan mengubah gaji.
 - Hanya owner yang bisa melihat semua data, mengisi gaji, dan menghapus sesi.
 - Isi `config.js` boleh terlihat publik. Yang melindungi data adalah aturan di `firestore.rules`.
+
+## Aplikasi lain di repo ini
+
+- **Catatan Tahsin** (folder `tahsin/`): pencatatan kesalahan bacaan & nilai murid tahsin Al-Qur'an. Alamat: `https://NAMA-AKUN.github.io/brastelur-absensi/tahsin/`. Panduan: `tahsin/PANDUAN.md`.
