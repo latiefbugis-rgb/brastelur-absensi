@@ -38,7 +38,9 @@ Aplikasi absensi untuk HP: karyawan absen masuk/keluar dengan selfie, lalu owner
 - **iPhone (Safari):** buka alamat aplikasi, ketuk tombol Bagikan, lalu **Tambah ke Layar Utama**.
 
 ## Cara pakai
-- **Owner:** masuk dengan Gmail owner. Layar owner menampilkan rekap, gaji per jam, dan riwayat sesi.
+- **Owner:** masuk dengan Gmail owner. Layar owner menampilkan rekap jam kerja, gaji per jam, dan riwayat sesi.
+- **Kasbon:** di kotak **Catat kasbon**, pilih karyawan, isi tanggal, jumlah, dan keterangan, lalu ketuk **Simpan kasbon**. Kasbon dihitung per bulan sesuai tanggalnya. **Sisa gaji** = gaji kotor − kasbon bulan itu. Kasbon yang salah bisa dihapus.
+- Kasbon hanya bisa dilihat owner.
 - **Karyawan:** masuk dengan Gmail masing-masing, isi nama sekali, lalu tekan **Masuk/Keluar** dan ambil selfie.
 - Jam di HP karyawan harus **otomatis** (tidak diubah manual). Kalau selisihnya lebih dari 5 menit, absen ditolak.
 

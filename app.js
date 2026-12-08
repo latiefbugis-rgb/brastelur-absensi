@@ -137,38 +137,101 @@ function resubAll() {
   Object.keys(subs).forEach(function (k) { subs[k](); }); subs = {}; items = {};
   staff.forEach(function (e) { subItems(e.id); });
 }
-function renderOwner() {
-  var ae = document.activeElement; if (ae && ae.getAttribute && ae.getAttribute('data-r')) return;
-  var g = 0, rows = '';
+/* kasbon disimpan di dokumen rates/{uid} (hanya owner yang bisa baca/tulis):
+   { rate: 15000, kasbon: { k123: { amt: 50000, date: <ms>, note: "..." } } } */
+var delOk = null, kbOk = null;
+var kb = { emp: null, date: '', amt: '', note: '' };
+function kasbonOf(id, m) {
+  var K = ((rates[id] || {}).kasbon) || {};
+  return Object.keys(K).map(function (k) { var x = Object.assign({}, K[k]); x._id = k; return x; })
+    .filter(function (x) { return x && +x.amt > 0 && mk(x.date) === m; })
+    .sort(function (a, b) { return b.date - a.date; });
+}
+function sum(L) { return L.reduce(function (t, x) { return t + (+x.amt || 0); }, 0); }
+function todayIn(m) { var t = dk(Date.now()); return t.slice(0, 7) === m ? t : m + '-01'; }
+function renderOwner(force) {
+  var ae = document.activeElement;
+  if (!force && ae && ae !== document.body && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
+  var gK = 0, gB = 0, gS = 0, rows = '';
   staff.forEach(function (e) {
-    var L = items[e.id] || [], s = secs(L, function (t) { return mk(t) === mon; }), r = +((rates[e.id] || {}).rate) || 0, p = s / 3600 * r; g += p;
+    var L = items[e.id] || [], s = secs(L, function (t) { return mk(t) === mon; }), r = +((rates[e.id] || {}).rate) || 0;
+    var kotor = Math.round(s / 3600 * r), KL = kasbonOf(e.id, mon), kas = sum(KL), sisa = kotor - kas;
+    gK += kotor; gB += kas; gS += sisa;
     var onl = L.some(function (x) { return x.out == null; });
     rows += '<div class="e"><div class="r"><div><b>' + esc(e.name) + '</b> ' + (onl ? '<span class="tag">sedang kerja</span>' : '') + '<div class="mu">Jam kerja: ' + hms(s) + '</div></div>' +
       '<div><label style="margin-top:0">Gaji per jam (Rp)</label><input type="number" min="0" inputmode="numeric" data-r="' + esc(e.id) + '" value="' + (r || '') + '"></div></div>' +
-      '<div class="mu">Gaji bulan ini: <b>' + rp(p) + '</b></div></div>';
+      '<table class="pay"><tr><td>Gaji kotor</td><td>' + rp(kotor) + '</td></tr>' +
+      '<tr><td>Kasbon' + (KL.length ? ' (' + KL.length + '×)' : '') + '</td><td class="neg">− ' + rp(kas) + '</td></tr>' +
+      '<tr class="tot"><td>Sisa gaji</td><td' + (sisa < 0 ? ' class="neg"' : '') + '>' + rp(sisa) + '</td></tr></table></div>';
   });
   if (!selEmp && staff.length) selEmp = staff[0].id;
+  if (!kb.emp && staff.length) kb.emp = staff[0].id;
+  if (!kb.date || kb.date.slice(0, 7) !== mon) kb.date = todayIn(mon);
+  var opts = function (sel) { return staff.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === sel ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join(''); };
   var L2 = (items[selEmp] || []).filter(function (s) { return mk(s.in) === mon; }).sort(function (a, b) { return b.in - a.in; });
+  var KL2 = kb.emp ? kasbonOf(kb.emp, mon) : [];
   var h = '<div class="c"><div class="r"><div><label>Bulan</label><input id="mon" type="month" value="' + esc(mon) + '"></div></div>' +
     (rows || '<div class="mu" style="padding:8px 0">Belum ada karyawan yang mendaftar. Kirim alamat aplikasi ini ke karyawan, lalu minta mereka masuk dengan Google dan mengisi nama.</div>') +
-    '<div class="e"><span class="mu">Total gaji semua karyawan</span><div class="big">' + rp(g) + '</div></div></div>' +
-    '<div class="c"><b>Riwayat sesi</b>' + (staff.length ? '<select id="ds" style="margin-top:6px">' + staff.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === selEmp ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select>' : '') +
+    '<div class="e"><table class="pay"><tr><td>Total gaji kotor</td><td>' + rp(gK) + '</td></tr><tr><td>Total kasbon</td><td class="neg">− ' + rp(gB) + '</td></tr></table>' +
+    '<span class="mu">Total sisa gaji dibayar</span><div class="big">' + rp(gS) + '</div></div></div>';
+  if (staff.length) {
+    h += '<div class="c"><b>Catat kasbon</b>' +
+      '<label>Karyawan</label><select id="kbe">' + opts(kb.emp) + '</select>' +
+      '<div class="r"><div><label>Tanggal</label><input id="kbd" type="date" value="' + esc(kb.date) + '"></div>' +
+      '<div><label>Jumlah (Rp)</label><input id="kba" type="number" min="1" inputmode="numeric" placeholder="50000" value="' + esc(kb.amt) + '"></div></div>' +
+      '<label>Keterangan (boleh kosong)</label><input id="kbn" maxlength="60" placeholder="mis. biaya berobat" value="' + esc(kb.note) + '">' +
+      '<button id="kbs" style="width:100%;margin-top:10px">Simpan kasbon</button>' +
+      '<div class="mu" style="margin-top:10px">Kasbon ' + esc((staff.find(function (e) { return e.id === kb.emp; }) || {}).name || '') + ' bulan ini: <b>' + rp(sum(KL2)) + '</b></div>' +
+      KL2.map(function (x) {
+        return '<div class="s"><div><div>' + dk(x.date).slice(8) + '/' + dk(x.date).slice(5, 7) + ' · <b>' + rp(x.amt) + '</b></div>' + (x.note ? '<div class="mu">' + esc(x.note) + '</div>' : '') + '</div>' +
+          '<button class="o sm" data-kdel="' + esc(x._id) + '">' + (kbOk === x._id ? 'Yakin?' : 'Hapus') + '</button></div>';
+      }).join('') + '</div>';
+  }
+  h += '<div class="c"><b>Riwayat sesi</b>' + (staff.length ? '<select id="ds" style="margin-top:6px">' + opts(selEmp) + '</select>' : '') +
     (L2.length ? L2.map(function (s) { return sess(s, true); }).join('') : '<div class="mu" style="padding:8px 0">Tidak ada sesi di bulan ini.</div>') + '</div>';
   $('app').innerHTML = h;
-  $('mon').onchange = function () { mon = this.value || mk(Date.now()); resubAll(); renderOwner(); };
-  var ds = $('ds'); if (ds) ds.onchange = function () { selEmp = this.value; renderOwner(); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) { if (b.getAttribute('data-del') === delOk) b.textContent = 'Yakin?'; });
+
+  $('mon').onchange = function () { mon = this.value || mk(Date.now()); resubAll(); this.blur(); renderOwner(true); };
+  var ds = $('ds'); if (ds) ds.onchange = function () { selEmp = this.value; this.blur(); renderOwner(true); };
   Array.prototype.forEach.call(document.querySelectorAll('[data-r]'), function (inp) {
     inp.onchange = function () {
       var id = this.getAttribute('data-r'), v = Math.max(0, +this.value || 0);
-      db.doc('rates/' + id).set({ rate: v }).catch(function (e) { msg('Gagal: ' + errText(e)); });
+      db.doc('rates/' + id).set({ rate: v }, { merge: true }).catch(function (e) { msg('Gagal: ' + errText(e)); });
     };
-    inp.onblur = function () { renderOwner(); };
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) {
     b.onclick = function () {
       var id = this.getAttribute('data-del');
-      if (this.dataset.ok) db.doc('sessions/' + selEmp + '/items/' + id).delete().catch(function (e) { msg('Gagal: ' + errText(e)); });
-      else { this.dataset.ok = '1'; this.textContent = 'Yakin?'; }
+      if (delOk === id) { delOk = null; db.doc('sessions/' + selEmp + '/items/' + id).delete().catch(function (e) { msg('Gagal: ' + errText(e)); }); }
+      else { delOk = id; this.textContent = 'Yakin?'; }
+    };
+  });
+  if (!staff.length) return;
+  $('kbe').onchange = function () { kb.emp = this.value; kbOk = null; this.blur(); renderOwner(true); };
+  $('kbd').oninput = function () { kb.date = this.value; };
+  $('kba').oninput = function () { kb.amt = this.value; };
+  $('kbn').oninput = function () { kb.note = this.value; };
+  $('kbs').onclick = function () {
+    var amt = Math.round(+kb.amt || 0);
+    if (amt <= 0) { msg('Isi jumlah kasbon.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(kb.date)) { msg('Isi tanggal.'); return; }
+    var p = kb.date.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2], 12).getTime();
+    var id = 'k' + Date.now(), upd = { kasbon: {} };
+    upd.kasbon[id] = { amt: amt, date: dt, note: kb.note.trim().slice(0, 60) };
+    var who = kb.emp;
+    db.doc('rates/' + who).set(upd, { merge: true }).then(function () {
+      msg('Kasbon ' + rp(amt) + ' tersimpan ✓');
+    }).catch(function (e) { msg('Gagal: ' + errText(e)); });
+    kb.amt = ''; kb.note = ''; renderOwner(true);
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-kdel]'), function (b) {
+    b.onclick = function () {
+      var id = this.getAttribute('data-kdel');
+      if (kbOk === id) {
+        kbOk = null; var u = {}; u['kasbon.' + id] = firebase.firestore.FieldValue.delete();
+        db.doc('rates/' + kb.emp).update(u).catch(function (e) { msg('Gagal: ' + errText(e)); });
+      } else { kbOk = id; this.textContent = 'Yakin?'; }
     };
   });
 }
@@ -176,14 +239,14 @@ function renderOwner() {
 /* ---------- mulai ---------- */
 setInterval(function () {
   if (!uid) return;
-  if (isAdmin) { var ae = document.activeElement; if (!(ae && ae.getAttribute && ae.getAttribute('data-r'))) renderOwner(); }
+  if (isAdmin) renderOwner();
   else if (me) tickEmp();
 }, 1000);
 
 function stopAll() {
   unsubs.forEach(function (f) { try { f(); } catch (e) { } }); unsubs = [];
   Object.keys(subs).forEach(function (k) { subs[k](); }); subs = {};
-  user = uid = me = null; isAdmin = false; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
+  user = uid = me = null; isAdmin = false; kb = { emp: null, date: '', amt: '', note: '' }; delOk = kbOk = null; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
 }
 
 function start(u) {
