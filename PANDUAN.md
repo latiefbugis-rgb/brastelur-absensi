@@ -41,6 +41,7 @@ Aplikasi absensi untuk HP: karyawan absen masuk/keluar dengan selfie, lalu owner
 - **Owner:** masuk dengan Gmail owner. Layar owner menampilkan rekap jam kerja, gaji per jam, dan riwayat sesi.
 - **Kasbon:** di kotak **Catat kasbon**, pilih karyawan, isi tanggal, jumlah, dan keterangan, lalu ketuk **Simpan kasbon**. Kasbon dihitung per bulan sesuai tanggalnya. **Sisa gaji** = gaji kotor − kasbon bulan itu. Kasbon yang salah bisa dihapus.
 - Kasbon hanya bisa dilihat owner.
+- **Jam kerja manual:** untuk hari yang belum tercatat (mis. lupa absen), owner mengisi kotak **Input jam kerja manual**: karyawan, tanggal, jam masuk, dan jam keluar. Jam keluar yang lebih kecil dari jam masuk dianggap lewat tengah malam. Hasilnya bertanda *manual* di Riwayat sesi dan bisa dihapus. Jam manual hanya terlihat oleh owner, tidak di layar karyawan.
 - **Karyawan:** isi email dan buat password, lalu ketuk **Daftar akun baru** (sekali saja). Setelah itu cukup ketuk **Masuk**. Isi nama sekali, lalu tekan **Masuk/Keluar** dan ambil selfie.
 - **Lupa password:** isi email lalu ketuk **Lupa password**. Link ganti password dikirim ke email.
 - **Owner** yang masuk dengan email & password harus memverifikasi emailnya sekali.

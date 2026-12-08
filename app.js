@@ -31,6 +31,11 @@ var stream = null, pend = null, unsubs = [], busy = false;
 
 function secs(list, fn) { var t = 0, n = Date.now(); list.forEach(function (s) { if (fn(s.in)) t += ((s.out || n) - s.in) / 1000; }); return t; }
 function sess(s, delBtn) {
+  if (s.manual) {
+    return '<div class="s"><div><div>' + dk(s.in).slice(8) + '/' + dk(s.in).slice(5, 7) + ' ' + tm(s.in).slice(0, 5) + ' → ' + tm(s.out).slice(0, 5) + ' <span class="tag">manual</span></div>' +
+      '<div class="mu">' + hms((s.out - s.in) / 1000) + (s.note ? ' · ' + esc(s.note) : '') + '</div></div>' +
+      (delBtn ? '<button class="o sm" data-mdel="' + esc(s._id) + '">' + (mOk === s._id ? 'Yakin?' : 'Hapus') + '</button>' : '') + '</div>';
+  }
   var a = img(s.pin), b = img(s.pout);
   return '<div class="s">' + (a ? '<img alt="Foto masuk" src="' + a + '">' : '') + (b ? '<img alt="Foto keluar" src="' + b + '">' : '') +
     '<div><div>' + dk(s.in).slice(8) + '/' + dk(s.in).slice(5, 7) + ' ' + tm(s.in) + ' → ' + (s.out ? tm(s.out) : '…') + '</div><div class="mu">' + hms(((s.out || Date.now()) - s.in) / 1000) + '</div>' +
@@ -195,7 +200,15 @@ function resubAll() {
 }
 /* kasbon disimpan di dokumen rates/{uid} (hanya owner yang bisa baca/tulis):
    { rate: 15000, kasbon: { k123: { amt: 50000, date: <ms>, note: "..." } } } */
-var delOk = null, kbOk = null, ownerOn = false;
+var delOk = null, kbOk = null, mOk = null, ownerOn = false;
+/* jam kerja yang diinput manual oleh owner: rates/{uid}.manual = { m123: { in: <ms>, out: <ms>, note: "" } } */
+var mi = { emp: null, date: '', tin: '08:00', tout: '17:00', note: '' };
+function manualOf(id, m) {
+  var M = ((rates[id] || {}).manual) || {};
+  return Object.keys(M).map(function (k) { var x = Object.assign({}, M[k]); x._id = k; x.manual = true; return x; })
+    .filter(function (x) { return +x.in > 0 && +x.out > +x.in && mk(x.in) === m; });
+}
+function allOf(id) { return (items[id] || []).concat(manualOf(id, mon)); }
 var kb = { emp: null, date: '', amt: '', note: '' };
 function kasbonOf(id, m) {
   var K = ((rates[id] || {}).kasbon) || {};
@@ -210,7 +223,7 @@ function renderOwner(force) {
   if (!force && ae && ae !== document.body && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
   var gK = 0, gB = 0, gS = 0, rows = '';
   staff.forEach(function (e) {
-    var L = items[e.id] || [], s = secs(L, function (t) { return mk(t) === mon; }), r = +((rates[e.id] || {}).rate) || 0;
+    var L = allOf(e.id), s = secs(L, function (t) { return mk(t) === mon; }), r = +((rates[e.id] || {}).rate) || 0;
     var kotor = Math.round(s / 3600 * r), KL = kasbonOf(e.id, mon), kas = sum(KL), sisa = kotor - kas;
     gK += kotor; gB += kas; gS += sisa;
     var onl = L.some(function (x) { return x.out == null; });
@@ -222,15 +235,25 @@ function renderOwner(force) {
   });
   if (!selEmp && staff.length) selEmp = staff[0].id;
   if (!kb.emp && staff.length) kb.emp = staff[0].id;
+  if (!mi.emp && staff.length) mi.emp = staff[0].id;
+  if (!mi.date || mi.date.slice(0, 7) !== mon) mi.date = todayIn(mon);
   if (!kb.date || kb.date.slice(0, 7) !== mon) kb.date = todayIn(mon);
   var opts = function (sel) { return staff.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === sel ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join(''); };
-  var L2 = (items[selEmp] || []).filter(function (s) { return mk(s.in) === mon; }).sort(function (a, b) { return b.in - a.in; });
+  var L2 = allOf(selEmp).filter(function (s) { return mk(s.in) === mon; }).sort(function (a, b) { return b.in - a.in; });
   var KL2 = kb.emp ? kasbonOf(kb.emp, mon) : [];
   var h = '<div class="c"><div class="r"><div><label>Bulan</label><input id="mon" type="month" value="' + esc(mon) + '"></div></div>' +
-    (rows || '<div class="mu" style="padding:8px 0">Belum ada karyawan yang mendaftar. Kirim alamat aplikasi ini ke karyawan, lalu minta mereka masuk dengan Google dan mengisi nama.</div>') +
+    (rows || '<div class="mu" style="padding:8px 0">Belum ada karyawan yang mendaftar. Kirim alamat aplikasi ini ke karyawan, lalu minta mereka mendaftar dan mengisi nama.</div>') +
     '<div class="e"><table class="pay"><tr><td>Total gaji kotor</td><td>' + rp(gK) + '</td></tr><tr><td>Total kasbon</td><td class="neg">− ' + rp(gB) + '</td></tr></table>' +
     '<span class="mu">Total sisa gaji dibayar</span><div class="big">' + rp(gS) + '</div></div></div>';
   if (staff.length) {
+    h += '<div class="c"><b>Input jam kerja manual</b><div class="mu">Untuk hari yang belum tercatat di aplikasi (mis. lupa absen).</div>' +
+      '<label>Karyawan</label><select id="mie">' + opts(mi.emp) + '</select>' +
+      '<label>Tanggal</label><input id="mid" type="date" value="' + esc(mi.date) + '">' +
+      '<div class="r"><div><label>Jam masuk</label><input id="mii" type="time" value="' + esc(mi.tin) + '"></div>' +
+      '<div><label>Jam keluar</label><input id="mio" type="time" value="' + esc(mi.tout) + '"></div></div>' +
+      '<label>Keterangan (boleh kosong)</label><input id="min" maxlength="60" placeholder="mis. belum pakai aplikasi" value="' + esc(mi.note) + '">' +
+      '<button id="mis" style="width:100%;margin-top:10px">Simpan jam kerja</button>' +
+      '<div class="mu" style="margin-top:8px">Hasilnya muncul di <b>Riwayat sesi</b> dengan tanda <span class="tag">manual</span>.</div></div>';
     h += '<div class="c"><b>Catat kasbon</b>' +
       '<label>Karyawan</label><select id="kbe">' + opts(kb.emp) + '</select>' +
       '<div class="r"><div><label>Tanggal</label><input id="kbd" type="date" value="' + esc(kb.date) + '"></div>' +
@@ -264,6 +287,37 @@ function renderOwner(force) {
     };
   });
   if (!staff.length) return;
+  $('mie').onchange = function () { mi.emp = this.value; this.blur(); renderOwner(true); };
+  $('mid').oninput = $('mid').onchange = function () { mi.date = this.value; };
+  $('mii').oninput = $('mii').onchange = function () { mi.tin = this.value; };
+  $('mio').oninput = $('mio').onchange = function () { mi.tout = this.value; };
+  $('min').oninput = function () { mi.note = this.value; };
+  $('mis').onclick = function () {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(mi.date)) { msg('Isi tanggal.'); return; }
+    if (!/^\d{2}:\d{2}/.test(mi.tin) || !/^\d{2}:\d{2}/.test(mi.tout)) { msg('Isi jam masuk dan jam keluar.'); return; }
+    var d = mi.date.split('-'), a = mi.tin.split(':'), b = mi.tout.split(':');
+    var tIn = new Date(+d[0], +d[1] - 1, +d[2], +a[0], +a[1]).getTime(), tOut = new Date(+d[0], +d[1] - 1, +d[2], +b[0], +b[1]).getTime();
+    if (tOut <= tIn) tOut += 86400000; // keluar lewat tengah malam
+    if (tOut > Date.now()) { msg('Jam keluar tidak boleh di masa depan.'); return; }
+    if (tOut - tIn > 16 * 3600000) { msg('Lebih dari 16 jam. Periksa lagi jamnya.'); return; }
+    var id = 'm' + Date.now(), upd = { manual: {} };
+    upd.manual[id] = { in: tIn, out: tOut, note: mi.note.trim().slice(0, 60) };
+    var dur = hms((tOut - tIn) / 1000).slice(0, 5);
+    db.doc('rates/' + mi.emp).set(upd, { merge: true }).then(function () { msg('Jam kerja ' + dur + ' tersimpan ✓'); })
+      .catch(function (e) { msg('Gagal: ' + errText(e)); });
+    selEmp = mi.emp; mi.note = '';
+    var nx = new Date(+d[0], +d[1] - 1, +d[2] + 1); var nk = dk(nx.getTime());
+    if (nk.slice(0, 7) === mon && nx.getTime() <= Date.now()) mi.date = nk; // lanjut ke hari berikutnya
+    renderOwner(true);
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-mdel]'), function (b) {
+    b.onclick = function () {
+      var id = this.getAttribute('data-mdel');
+      if (mOk === id) { mOk = null; var u = {}; u['manual.' + id] = firebase.firestore.FieldValue.delete();
+        db.doc('rates/' + selEmp).update(u).catch(function (e) { msg('Gagal: ' + errText(e)); }); }
+      else { mOk = id; this.textContent = 'Yakin?'; }
+    };
+  });
   $('kbe').onchange = function () { kb.emp = this.value; kbOk = null; this.blur(); renderOwner(true); };
   $('kbd').oninput = function () { kb.date = this.value; };
   $('kba').oninput = function () { kb.amt = this.value; };
@@ -302,7 +356,7 @@ setInterval(function () {
 function stopAll() {
   unsubs.forEach(function (f) { try { f(); } catch (e) { } }); unsubs = [];
   Object.keys(subs).forEach(function (k) { subs[k](); }); subs = {};
-  user = uid = me = null; isAdmin = false; ownerOn = false; kb = { emp: null, date: '', amt: '', note: '' }; delOk = kbOk = null; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
+  user = uid = me = null; isAdmin = false; ownerOn = false; kb = { emp: null, date: '', amt: '', note: '' }; delOk = kbOk = mOk = null; mi = { emp: null, date: '', tin: '08:00', tout: '17:00', note: '' }; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
 }
 
 function start(u) {
