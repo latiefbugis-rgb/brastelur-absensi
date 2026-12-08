@@ -196,6 +196,32 @@ function renderVerify(u) {
 $('logout').onclick = function () { auth.signOut(); };
 
 /* ---------- tampilan karyawan ---------- */
+/* ---------- lapor ke grup WhatsApp ---------- */
+function lastEvent() { // absen terakhir (masuk/pulang) dalam 12 jam terakhir
+  var L = myItems.slice().sort(function (a, b) { return Math.max(b.in, b.out || 0) - Math.max(a.in, a.out || 0); })[0];
+  if (!L) return null;
+  var ev = L.out ? { k: 'out', t: L.out, s: L } : { k: 'in', t: L.in, s: L };
+  if (Date.now() - ev.t > 12 * 3600000) return null;
+  ev.key = 'wa:' + uid + ':' + L._id + ':' + ev.k;
+  return ev;
+}
+function waReported(ev) { try { return localStorage.getItem(ev.key) === '1'; } catch (e) { return false; } }
+function waText(ev) {
+  var s = ev.s, masuk = ev.k === 'in', d = masuk ? s.dist : s.odist, lat = masuk ? s.lat : s.olat, g = masuk ? s.gin : s.gout;
+  var tgl = new Date(ev.t).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+  var t = (masuk ? '✅ *' : '🏁 *') + me.name + '* absen ' + (masuk ? 'MASUK' : 'PULANG') + '\n' +
+    '🕗 ' + tm(ev.t).slice(0, 5) + ' · ' + tgl + '\n';
+  if (!masuk) t += '⏱️ Lama kerja: ' + hms((s.out - s.in) / 1000).slice(0, 5) + ' jam\n';
+  t += '📍 ' + (lat == null ? 'tanpa cek lokasi' : d == null ? 'lokasi tercatat' : (store && d <= store.r ? 'di toko' : 'dari toko') + ' (' + jarak(d) + ')') + '\n';
+  t += '👕 ' + (g ? 'seragam hijau ✓' : '⚠ hijau tidak jelas') + '\n— ' + toko;
+  return t;
+}
+function waCard() {
+  var ev = lastEvent(); if (!ev || waReported(ev)) return '';
+  return '<div class="c wa"><b>📣 Laporkan ke grup WhatsApp</b><div class="mu">Absen ' + (ev.k === 'in' ? 'masuk' : 'pulang') + ' jam ' + tm(ev.t).slice(0, 5) + ' sudah tersimpan. Ketuk tombol di bawah, pilih grup toko, lalu ketuk Kirim.</div>' +
+    '<a id="wa" class="btn" href="https://wa.me/?text=' + encodeURIComponent(waText(ev)) + '" target="_blank" rel="noopener">Lapor ke grup WA</a></div>';
+}
+
 function renderEmp() {
   if (!me) {
     say('<b>Selamat datang</b><div class="mu">Isi nama Anda sekali saja. Nama ini yang dilihat owner.</div><input id="nm" maxlength="40" placeholder="Nama lengkap" style="margin-top:8px" value="' + esc(user.displayName || '') + '"><button id="sv" style="width:100%;margin-top:8px">Simpan</button>');
@@ -206,7 +232,7 @@ function renderEmp() {
     return;
   }
   var o = openItem(), td = dk(Date.now());
-  var h = '<div class="c"><b>' + esc(me.name) + '</b><div class="mu" id="st">' + (o ? 'Sedang bekerja sejak ' + tm(o.in) : 'Belum masuk') + '</div>' +
+  var h = waCard() + '<div class="c"><b>' + esc(me.name) + '</b><div class="mu" id="st">' + (o ? 'Sedang bekerja sejak ' + tm(o.in) : 'Belum masuk') + '</div>' +
     '<div class="r" style="margin-top:8px"><button id="bin"' + (o ? ' disabled' : '') + '>Masuk</button><button id="bout" class="d"' + (o ? '' : ' disabled') + '>Keluar</button></div></div>' +
     '<div class="c"><div class="mu">Hari ini</div><div class="big" id="dt">00:00:00</div>' +
     '<div class="mu" style="margin-top:8px">Total bulan <span id="ml"></span></div><div class="big" id="mt">00:00:00</div></div>' +
@@ -215,6 +241,10 @@ function renderEmp() {
   h += L.length ? L.map(function (s) { return sess(s, false); }).join('') : '<div class="mu" style="padding:8px 0">Belum ada sesi hari ini.</div>';
   h += '</div><div class="mu">Pakai kaos hijau dan selfie dengan latar toko ' + esc(toko) + '.</div>';
   $('app').innerHTML = h;
+  if ($('wa')) $('wa').onclick = function () {
+    var ev = lastEvent(); if (ev) try { localStorage.setItem(ev.key, '1'); } catch (e) { }
+    setTimeout(renderEmp, 800);
+  };
   $('bin').onclick = function () { if (!openItem()) absen('in'); };
   $('bout').onclick = function () { if (openItem()) absen('out'); };
   tickEmp();

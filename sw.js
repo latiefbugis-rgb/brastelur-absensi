@@ -1,6 +1,6 @@
 // Service worker sederhana: membuat aplikasi bisa dipasang di layar HP.
 // Selalu ambil versi terbaru dari internet; pakai simpanan hanya saat offline.
-const CACHE = 'absensi-v7';
+const CACHE = 'absensi-v8';
 const FILES = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-192.png'];
 
 self.addEventListener('install', e => {
