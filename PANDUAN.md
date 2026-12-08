@@ -42,6 +42,7 @@ Aplikasi absensi untuk HP: karyawan absen masuk/keluar dengan selfie, lalu owner
 - **Kasbon:** di kotak **Catat kasbon**, pilih karyawan, isi tanggal, jumlah, dan keterangan, lalu ketuk **Simpan kasbon**. Kasbon dihitung per bulan sesuai tanggalnya. **Sisa gaji** = gaji kotor − kasbon bulan itu. Kasbon yang salah bisa dihapus.
 - Kasbon hanya bisa dilihat owner.
 - **Jam kerja manual:** untuk hari yang belum tercatat (mis. lupa absen), owner mengisi kotak **Input jam kerja manual**: karyawan, tanggal, jam masuk, dan jam keluar. Jam keluar yang lebih kecil dari jam masuk dianggap lewat tengah malam. Hasilnya bertanda *manual* di Riwayat sesi dan bisa dihapus. Jam manual hanya terlihat oleh owner, tidak di layar karyawan.
+- **Lokasi toko:** owner berdiri di toko, isi radius (default 150 m), lalu ketuk **Simpan lokasi toko**. Setelah itu karyawan hanya bisa absen masuk/keluar di dalam radius itu, dan HP karyawan harus mengizinkan akses lokasi. Lokasi tiap absen tampil di Riwayat sesi. **Matikan cek lokasi** untuk menonaktifkannya.
 - **Karyawan:** isi email dan buat password, lalu ketuk **Daftar akun baru** (sekali saja). Setelah itu cukup ketuk **Masuk**. Isi nama sekali, lalu tekan **Masuk/Keluar** dan ambil selfie.
 - **Lupa password:** isi email lalu ketuk **Lupa password**. Link ganti password dikirim ke email.
 - **Owner** yang masuk dengan email & password harus memverifikasi emailnya sekali.

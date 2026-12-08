@@ -15,9 +15,29 @@ var tmr; function msg(x) { var t = $('tt'); t.textContent = x; t.style.display =
 function say(h) { $('app').innerHTML = '<div class="c">' + h + '</div>'; }
 function errText(e) {
   var c = e && e.code || 'error';
-  if (c === 'permission-denied') return 'Ditolak. Periksa jam di HP Anda (harus otomatis) lalu coba lagi.';
+  if (c === 'permission-denied') return 'Ditolak. Pastikan Anda berada di toko dan jam HP otomatis, lalu coba lagi.';
   if (c === 'unavailable') return 'Tidak ada internet.';
   return c;
+}
+
+/* ---------- lokasi ---------- */
+var store = null, loc = null; // store = config/store { lat, lng, r, dLat, dLng }
+function distM(a1, o1, a2, o2) {
+  var R = 6371000, t = Math.PI / 180, dA = (a2 - a1) * t, dO = (o2 - o1) * t;
+  var h = Math.sin(dA / 2) * Math.sin(dA / 2) + Math.cos(a1 * t) * Math.cos(a2 * t) * Math.sin(dO / 2) * Math.sin(dO / 2);
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+}
+function jarak(m) { return m < 1000 ? m + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km'; }
+function getPos(ok, fail) {
+  if (!navigator.geolocation) { fail('Lokasi tidak didukung di HP ini.'); return; }
+  navigator.geolocation.getCurrentPosition(function (p) { ok(p.coords); }, function (e) {
+    if (e.code === 1) fail('Izin lokasi ditolak. Buka Pengaturan HP → izinkan Lokasi untuk browser/aplikasi ini, lalu coba lagi.');
+    else fail('Lokasi tidak ditemukan. Nyalakan GPS/Lokasi lalu coba lagi.');
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+function locTag(lat, d) {
+  if (lat == null) return '';
+  return '<div class="bd' + (d != null && store && d > store.r ? ' w' : '') + '">📍 ' + (d == null ? 'lokasi tercatat' : (store && d <= store.r ? 'di toko (' + jarak(d) + ')' : jarak(d) + ' dari toko')) + '</div>';
 }
 
 var toko = window.NAMA_TOKO || 'BRAS TELUR';
@@ -39,8 +59,8 @@ function sess(s, delBtn) {
   var a = img(s.pin), b = img(s.pout);
   return '<div class="s">' + (a ? '<img alt="Foto masuk" src="' + a + '">' : '') + (b ? '<img alt="Foto keluar" src="' + b + '">' : '') +
     '<div><div>' + dk(s.in).slice(8) + '/' + dk(s.in).slice(5, 7) + ' ' + tm(s.in) + ' → ' + (s.out ? tm(s.out) : '…') + '</div><div class="mu">' + hms(((s.out || Date.now()) - s.in) / 1000) + '</div>' +
-    '<div class="bd' + (s.gin ? '' : ' w') + '">Masuk: ' + (s.gin ? 'seragam hijau ✓' : '⚠ hijau tidak jelas') + '</div>' +
-    (s.out ? '<div class="bd' + (s.gout ? '' : ' w') + '">Keluar: ' + (s.gout ? 'seragam hijau ✓' : '⚠ hijau tidak jelas') + '</div>' : '') + '</div>' +
+    '<div class="bd' + (s.gin ? '' : ' w') + '">Masuk: ' + (s.gin ? 'seragam hijau ✓' : '⚠ hijau tidak jelas') + '</div>' + locTag(s.lat, s.dist) +
+    (s.out ? '<div class="bd' + (s.gout ? '' : ' w') + '">Keluar: ' + (s.gout ? 'seragam hijau ✓' : '⚠ hijau tidak jelas') + '</div>' + locTag(s.olat, s.odist) : '') + '</div>' +
     (delBtn ? '<button class="o sm" data-del="' + esc(s._id) + '">Hapus</button>' : '') + '</div>';
 }
 
@@ -59,6 +79,17 @@ function fromImg(el) {
 }
 function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } $('m').style.display = 'none'; $('snap').textContent = 'Ambil foto'; delete $('snap').dataset.fb; }
 function fallback() { $('v').style.display = 'none'; $('snap').textContent = 'Buka kamera'; $('snap').dataset.fb = '1'; }
+function absen(k) {
+  if (busy) return;
+  if (!store) { loc = null; shoot(k); return; } // lokasi toko belum diatur owner: tanpa cek lokasi
+  busy = true; msg('Mencari lokasi Anda…');
+  getPos(function (c) {
+    busy = false;
+    var d = distM(c.latitude, c.longitude, store.lat, store.lng);
+    if (d > store.r) { msg('Anda di luar toko (' + jarak(d) + ' dari toko). Absen hanya bisa di toko.'); return; }
+    loc = c; loc.dist = d; shoot(k);
+  }, function (t) { busy = false; msg(t); });
+}
 function shoot(k) {
   pend = k; $('m').style.display = 'flex'; $('v').style.display = 'block';
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
@@ -70,8 +101,18 @@ function openItem() { return myItems.find(function (s) { return s.out == null; }
 function done(r) {
   stopCam(); if (busy) return; busy = true;
   var now = Date.now(), kind = pend, p;
-  if (kind === 'in') p = myCol().doc('s' + now).set({ in: now, out: null, pin: r.img, gin: r.green });
-  else { var o = openItem(); if (!o) { busy = false; return; } p = myCol().doc(o._id).update({ out: now, pout: r.img, gout: r.green }); }
+  var L = loc ? { lat: loc.latitude, lng: loc.longitude, acc: Math.round(loc.accuracy || 0), dist: loc.dist == null ? (store ? distM(loc.latitude, loc.longitude, store.lat, store.lng) : null) : loc.dist } : null;
+  if (kind === 'in') {
+    var d = { in: now, out: null, pin: r.img, gin: r.green };
+    if (L) { d.lat = L.lat; d.lng = L.lng; d.acc = L.acc; d.dist = L.dist; }
+    p = myCol().doc('s' + now).set(d);
+  } else {
+    var o = openItem(); if (!o) { busy = false; return; }
+    var u = { out: now, pout: r.img, gout: r.green };
+    if (L) { u.olat = L.lat; u.olng = L.lng; u.oacc = L.acc; u.odist = L.dist; }
+    p = myCol().doc(o._id).update(u);
+  }
+  loc = null;
   msg('Menyimpan…');
   p.then(function () { msg(kind === 'in' ? 'Absen masuk tersimpan ✓' : 'Absen keluar tersimpan ✓'); })
     .catch(function (e) { msg('Gagal menyimpan: ' + errText(e)); })
@@ -174,8 +215,8 @@ function renderEmp() {
   h += L.length ? L.map(function (s) { return sess(s, false); }).join('') : '<div class="mu" style="padding:8px 0">Belum ada sesi hari ini.</div>';
   h += '</div><div class="mu">Pakai kaos hijau dan selfie dengan latar toko ' + esc(toko) + '.</div>';
   $('app').innerHTML = h;
-  $('bin').onclick = function () { if (!openItem()) shoot('in'); };
-  $('bout').onclick = function () { if (openItem()) shoot('out'); };
+  $('bin').onclick = function () { if (!openItem()) absen('in'); };
+  $('bout').onclick = function () { if (openItem()) absen('out'); };
   tickEmp();
 }
 function tickEmp() {
@@ -200,7 +241,7 @@ function resubAll() {
 }
 /* kasbon disimpan di dokumen rates/{uid} (hanya owner yang bisa baca/tulis):
    { rate: 15000, kasbon: { k123: { amt: 50000, date: <ms>, note: "..." } } } */
-var delOk = null, kbOk = null, mOk = null, ownerOn = false;
+var delOk = null, kbOk = null, mOk = null, ownerOn = false, srR = '150', srOk = false;
 /* jam kerja yang diinput manual oleh owner: rates/{uid}.manual = { m123: { in: <ms>, out: <ms>, note: "" } } */
 var mi = { emp: null, date: '', tin: '08:00', tout: '17:00', note: '' };
 function manualOf(id, m) {
@@ -245,6 +286,12 @@ function renderOwner(force) {
     (rows || '<div class="mu" style="padding:8px 0">Belum ada karyawan yang mendaftar. Kirim alamat aplikasi ini ke karyawan, lalu minta mereka mendaftar dan mengisi nama.</div>') +
     '<div class="e"><table class="pay"><tr><td>Total gaji kotor</td><td>' + rp(gK) + '</td></tr><tr><td>Total kasbon</td><td class="neg">− ' + rp(gB) + '</td></tr></table>' +
     '<span class="mu">Total sisa gaji dibayar</span><div class="big">' + rp(gS) + '</div></div></div>';
+  h += '<div class="c"><b>Lokasi toko</b>' + (store
+      ? '<div class="mu">Sudah diatur. Karyawan hanya bisa absen dalam radius <b>' + store.r + ' m</b> dari titik ini. <a href="https://maps.google.com/?q=' + store.lat + ',' + store.lng + '" target="_blank" rel="noopener">Lihat di peta</a></div>'
+      : '<div class="mu">Belum diatur. Saat ini karyawan bisa absen dari mana saja.</div>') +
+    '<label>Radius (meter)</label><input id="srr" type="number" min="50" max="2000" inputmode="numeric" value="' + esc(srR) + '">' +
+    '<button id="srs" style="width:100%;margin-top:10px">' + (store ? 'Perbarui' : 'Simpan') + ' lokasi toko (saya sedang di toko)</button>' +
+    (store ? '<button id="srx" class="o" style="width:100%;margin-top:8px">' + (srOk ? 'Yakin matikan?' : 'Matikan cek lokasi') + '</button>' : '') + '</div>';
   if (staff.length) {
     h += '<div class="c"><b>Input jam kerja manual</b><div class="mu">Untuk hari yang belum tercatat di aplikasi (mis. lupa absen).</div>' +
       '<label>Karyawan</label><select id="mie">' + opts(mi.emp) + '</select>' +
@@ -271,6 +318,21 @@ function renderOwner(force) {
   $('app').innerHTML = h;
   Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) { if (b.getAttribute('data-del') === delOk) b.textContent = 'Yakin?'; });
 
+  $('srr').oninput = function () { srR = this.value; };
+  $('srs').onclick = function () {
+    var r = Math.round(+srR || 0); if (r < 50 || r > 2000) { msg('Radius antara 50 dan 2000 meter.'); return; }
+    msg('Mencari lokasi…');
+    getPos(function (c) {
+      var m = r + 50; // kelonggaran untuk aturan keamanan
+      db.doc('config/store').set({ lat: c.latitude, lng: c.longitude, r: r, dLat: m / 111320, dLng: m / (111320 * Math.cos(c.latitude * Math.PI / 180)), acc: Math.round(c.accuracy || 0), at: Date.now() })
+        .then(function () { msg('Lokasi toko tersimpan ✓ (akurasi ±' + Math.round(c.accuracy || 0) + ' m)'); })
+        .catch(function (e) { msg('Gagal: ' + errText(e)); });
+    }, msg);
+  };
+  if ($('srx')) $('srx').onclick = function () {
+    if (srOk) { srOk = false; db.doc('config/store').delete().catch(function (e) { msg('Gagal: ' + errText(e)); }); }
+    else { srOk = true; this.textContent = 'Yakin matikan?'; }
+  };
   $('mon').onchange = function () { mon = this.value || mk(Date.now()); resubAll(); this.blur(); renderOwner(true); };
   var ds = $('ds'); if (ds) ds.onchange = function () { selEmp = this.value; this.blur(); renderOwner(true); };
   Array.prototype.forEach.call(document.querySelectorAll('[data-r]'), function (inp) {
@@ -356,7 +418,7 @@ setInterval(function () {
 function stopAll() {
   unsubs.forEach(function (f) { try { f(); } catch (e) { } }); unsubs = [];
   Object.keys(subs).forEach(function (k) { subs[k](); }); subs = {};
-  user = uid = me = null; isAdmin = false; ownerOn = false; kb = { emp: null, date: '', amt: '', note: '' }; delOk = kbOk = mOk = null; mi = { emp: null, date: '', tin: '08:00', tout: '17:00', note: '' }; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
+  user = uid = me = null; store = null; isAdmin = false; ownerOn = false; kb = { emp: null, date: '', amt: '', note: '' }; delOk = kbOk = mOk = null; mi = { emp: null, date: '', tin: '08:00', tout: '17:00', note: '' }; myItems = []; staff = []; rates = {}; items = {}; selEmp = null;
 }
 
 function start(u) {
@@ -365,6 +427,7 @@ function start(u) {
   isAdmin = (window.OWNER_EMAILS || []).some(function (x) { return String(x).toLowerCase() === em; });
   if (isAdmin && !u.emailVerified) { renderVerify(u); return; }
   $('logout').style.display = '';
+  unsubs.push(db.doc('config/store').onSnapshot(function (d) { store = d.exists ? d.data() : null; if (store) srR = String(store.r); srOk = false; if (ownerOn) renderOwner(true); }, function () { }));
   if (isAdmin) {
     ownerOn = true;
     $('sub').textContent = 'Owner · rekap dan gaji';
