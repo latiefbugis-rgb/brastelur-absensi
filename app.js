@@ -232,7 +232,7 @@ function renderEmp() {
     return;
   }
   var o = openItem(), td = dk(Date.now());
-  var h = waCard() + '<div class="c"><b>' + esc(me.name) + '</b><div class="mu" id="st">' + (o ? 'Sedang bekerja sejak ' + tm(o.in) : 'Belum masuk') + '</div>' +
+  var h = waCard() + '<div class="c"><b>' + esc(me.name) + '</b><div id="st" style="margin-top:4px">' + (o ? '<span class="live">Sedang bekerja sejak ' + tm(o.in).slice(0, 5) + '</span>' : '<span class="mu">Belum masuk</span>') + '</div>' +
     '<div class="r" style="margin-top:8px"><button id="bin"' + (o ? ' disabled' : '') + '>Masuk</button><button id="bout" class="d"' + (o ? '' : ' disabled') + '>Keluar</button></div></div>' +
     '<div class="c"><div class="mu">Hari ini</div><div class="big" id="dt">00:00:00</div>' +
     '<div class="mu" style="margin-top:8px">Total bulan <span id="ml"></span></div><div class="big" id="mt">00:00:00</div></div>' +
@@ -298,7 +298,7 @@ function renderOwner(force) {
     var kotor = Math.round(s / 3600 * r), KL = kasbonOf(e.id, mon), kas = sum(KL), sisa = kotor - kas;
     gK += kotor; gB += kas; gS += sisa;
     var onl = L.some(function (x) { return x.out == null; });
-    rows += '<div class="e"><div class="r"><div><b>' + esc(e.name) + '</b> ' + (onl ? '<span class="tag">sedang kerja</span>' : '') + '<div class="mu">Jam kerja: ' + hms(s) + '</div></div>' +
+    rows += '<div class="e"><div class="r"><div><b>' + esc(e.name) + '</b> ' + (onl ? '<span class="live">sedang kerja</span>' : '') + '<div class="mu">Jam kerja: ' + hms(s) + '</div></div>' +
       '<div><label style="margin-top:0">Gaji per jam (Rp)</label><input type="number" min="0" inputmode="numeric" data-r="' + esc(e.id) + '" value="' + (r || '') + '"></div></div>' +
       '<table class="pay"><tr><td>Gaji kotor</td><td>' + rp(kotor) + '</td></tr>' +
       '<tr><td>Kasbon' + (KL.length ? ' (' + KL.length + '×)' : '') + '</td><td class="neg">− ' + rp(kas) + '</td></tr>' +
